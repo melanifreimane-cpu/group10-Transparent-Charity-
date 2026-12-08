@@ -216,10 +216,20 @@ describe("CharityEscrow", () => {
 
   it("operator has no way to move donor funds", async () => {
     const f = await loadFixture(deploy);
-    const fns = f.escrow.interface.fragments.filter((x) => x.type === "function").map((x) => x.name);
-    // every state-changing function is either role-gated by project data or only curates pools
-    const ownerOnly = ["addAuditor", "removeAuditor", "setApprovedRep", "setBankOracle"];
-    for (const n of ownerOnly) expect(fns).to.include(n);
-    expect(fns).to.not.include.members(["withdraw", "sweep", "emergencyWithdraw"]);
+    // Exact allowlist of state-changing functions. Adding ANY new one fails this test.
+    const writes = f.escrow.interface.fragments
+      .filter((x) => x.type === "function" && !["view", "pure"].includes(x.stateMutability))
+      .map((x) => x.name).sort();
+    expect(writes).to.deep.equal([
+      "addAuditor", "approveAsAuditor", "approveAsBeneficiaryRep", "challenge", "claimFallback",
+      "createProject", "donate", "refundUnfunded", "reject", "release", "removeAuditor",
+      "resolveDispute", "resolveDisputeTimeout", "setApprovedRep", "setBankOracle", "signPlan",
+      "submitEvidence", "triggerFallback", "attestPayment",
+    ].sort());
+    // the only owner functions curate who may check; none of them touches balances
+    for (const n of ["addAuditor", "removeAuditor", "setApprovedRep", "setBankOracle"]) {
+      const args = n === "setApprovedRep" ? [f.attacker.address, true] : [f.attacker.address];
+      await expect(f.escrow.connect(f.attacker)[n](...args)).to.be.revertedWith("not owner");
+    }
   });
 });

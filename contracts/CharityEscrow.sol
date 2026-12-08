@@ -40,6 +40,7 @@ contract CharityEscrow {
         bool repOk;            // beneficiary rep approved (and posted deposit)
         bool challenged;       // a challenge was already resolved for this milestone
         uint64 challengeEnds;
+        uint64 disputeEnds;    // arbiter must decide by this time
         address auditor;
         address arbiter;       // fresh reviewer drawn on dispute
         address challenger;
@@ -63,6 +64,7 @@ contract CharityEscrow {
     // -------------------------------------------------------------- storage
     uint256 public constant BPS = 10_000;
     uint64 public constant CHALLENGE_WINDOW = 7 days;
+    uint64 public constant DISPUTE_WINDOW = 14 days;        // arbiter must decide within this time
     uint64 public constant SIGN_WINDOW = 14 days;           // charity must sign within this time after funding closes
     uint64 public constant MAX_FUNDING_PERIOD = 180 days;   // funding deadline at most this far ahead
     uint64 public constant MAX_PROJECT_DURATION = 365 days; // last milestone deadline at most this long after funding closes
@@ -291,6 +293,7 @@ contract CharityEscrow {
         m.challenger = msg.sender;
         // fresh reviewer: not the original auditor, rep, charity or challenger
         m.arbiter = _draw(id, mi, p.charity, p.beneficiaryRep, m.auditor, msg.sender);
+        m.disputeEnds = uint64(block.timestamp) + DISPUTE_WINDOW;
         require(token.transferFrom(msg.sender, address(this), approverDeposit), "bond failed");
         emit Challenged(id, mi, msg.sender, m.arbiter);
     }
@@ -299,6 +302,7 @@ contract CharityEscrow {
         Project storage p = projects[id];
         Milestone storage m = p.milestones[mi];
         require(m.state == MState.Disputed && msg.sender == m.arbiter, "not arbiter");
+        require(block.timestamp <= m.disputeEnds, "dispute expired");
         require(p.state == VaultState.Active, "not active");  // a dispute is resolved only once
         m.challenged = true;
         emit DisputeResolved(id, mi, fraudConfirmed);
@@ -317,6 +321,20 @@ contract CharityEscrow {
             require(token.transfer(m.auditor, approverDeposit / 2), "payout failed");
             require(token.transfer(p.beneficiaryRep, approverDeposit - approverDeposit / 2), "payout failed");
         }
+    }
+
+    /// Arbiter missed the deadline: nobody is proven guilty, everyone gets their stake back,
+    /// and donors get the unspent money.
+    function resolveDisputeTimeout(uint256 id, uint256 mi) external {
+        Project storage p = projects[id];
+        Milestone storage m = p.milestones[mi];
+        require(m.state == MState.Disputed && block.timestamp > m.disputeEnds, "dispute not expired");
+        require(p.state == VaultState.Active, "not active");  // a dispute is resolved only once
+        m.challenged = true;
+        _fallback(p, id, mi, "arbiter timeout");
+        require(token.transfer(m.auditor, approverDeposit), "refund failed");
+        require(token.transfer(p.beneficiaryRep, approverDeposit), "refund failed");
+        require(token.transfer(m.challenger, approverDeposit), "refund failed");
     }
 
     // ------------------------------------------------------------- 5. release

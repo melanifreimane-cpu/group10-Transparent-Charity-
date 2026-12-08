@@ -59,6 +59,38 @@ async function submitAndApprove(f, id, mi) {
 const balances = async (f, addrs) => Promise.all(addrs.map((a) => f.token.balanceOf(a)));
 
 describe("Safeguards: money never gets stuck, the bank check means something", () => {
+  it("dispute deadline: an absent arbiter cannot lock funds", async () => {
+    const f = await loadFixture(deploy);
+    const id = await newProject(f);
+    await fund(f, id);
+    await f.escrow.connect(f.charity).signPlan(id);
+
+    const who = [...f.auditors.map((a) => a.address), f.rep.address, f.attacker.address];
+    const before = await balances(f, who);
+    await submitAndApprove(f, id, 1);
+    await f.escrow.connect(f.attacker).challenge(id, 1);
+    const { arbiter } = await f.escrow.getMilestone(id, 1);
+    const arb = f.auditors.find((a) => a.address === arbiter);
+
+    // too early: the arbiter still has time to decide
+    await expect(f.escrow.resolveDisputeTimeout(id, 1)).to.be.revertedWith("dispute not expired");
+
+    await time.increase(15 * DAY);
+    await expect(f.escrow.connect(arb).resolveDispute(id, 1, true)).to.be.revertedWith("dispute expired");
+    await f.escrow.resolveDisputeTimeout(id, 1); // anyone may call it
+    expect((await f.escrow.getProject(id)).state).to.equal(State.Fallback);
+
+    // auditor, rep and challenger all have their stakes back
+    expect(await balances(f, who)).to.deep.equal(before);
+    // and it can only happen once
+    await expect(f.escrow.resolveDisputeTimeout(id, 1)).to.be.revertedWith("not active");
+
+    // donors reclaim the unspent 90%, nothing is left behind in the escrow
+    await f.escrow.connect(f.donor1).claimFallback(id);
+    await f.escrow.connect(f.donor2).claimFallback(id);
+    expect(await f.token.balanceOf(f.ea)).to.equal(0n);
+  });
+
   it("sign deadline: a charity that never signs cannot lock donations", async () => {
     const f = await loadFixture(deploy);
     const id = await newProject(f);
