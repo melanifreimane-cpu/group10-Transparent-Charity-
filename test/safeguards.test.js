@@ -157,4 +157,23 @@ describe("Safeguards: money never gets stuck, the bank check means something", (
     await expect(f.escrow.connect(arb).resolveDispute(id, 1, false)).to.be.revertedWith("not active");
     expect(await f.token.balanceOf(f.ea)).to.equal(escrowBal); // no second payout
   });
+
+  it("fallback goes through the milestone in progress, so its deposits are always settled", async () => {
+    const f = await loadFixture(deploy);
+    const id = await newProject(f);
+    await fund(f, id);
+    await f.escrow.connect(f.charity).signPlan(id);
+    const aud = await submitAndApprove(f, id, 1);
+    const audBefore = await f.token.balanceOf(aud.address);
+
+    await time.increase(75 * DAY); // milestone 2's deadline has passed while milestone 1 is open
+    await expect(f.escrow.triggerFallback(id, 2)).to.be.revertedWith("previous milestone open");
+
+    await f.escrow.release(id, 1); // milestone 1 finishes normally, deposits come back
+    expect(await f.token.balanceOf(aud.address)).to.be.gt(audBefore);
+    expect((await f.escrow.getMilestone(id, 1)).state).to.equal(M.Released);
+
+    await f.escrow.triggerFallback(id, 2); // now the missed deadline counts
+    expect((await f.escrow.getProject(id)).state).to.equal(State.Fallback);
+  });
 });

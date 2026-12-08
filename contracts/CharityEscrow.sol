@@ -382,6 +382,7 @@ contract CharityEscrow {
         Milestone storage m = p.milestones[mi];
         require(p.state == VaultState.Active, "not active");
         require(block.timestamp > m.deadline, "deadline not passed");
+        require(mi > 0 && p.milestones[mi - 1].state == MState.Released, "previous milestone open");
         require(m.state == MState.Pending || m.state == MState.UnderReview, "in progress or done");
         _fallback(p, id, mi, "deadline missed");
     }
