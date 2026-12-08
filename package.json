@@ -1,0 +1,21 @@
+{
+  "name": "transparent-charity-escrow",
+  "version": "1.0.0",
+  "description": "Group 10 - milestone-based charity escrow with independent verification (Blockchain in Business)",
+  "main": "index.js",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "demo": "hardhat run scripts/demo.js",
+    "test:offline": "SOLCJS=1 hardhat test",
+    "demo:offline": "SOLCJS=1 hardhat run scripts/demo.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.30.0",
+    "solc": "^0.8.26"
+  }
+}
