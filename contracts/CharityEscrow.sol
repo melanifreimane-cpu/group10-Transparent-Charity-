@@ -62,6 +62,7 @@ contract CharityEscrow {
     // -------------------------------------------------------------- storage
     uint256 public constant BPS = 10_000;
     uint64 public constant CHALLENGE_WINDOW = 7 days;
+    uint64 public constant SIGN_WINDOW = 14 days;           // charity must sign within this time after funding closes
     uint64 public constant MAX_FUNDING_PERIOD = 180 days;   // funding deadline at most this far ahead
     uint64 public constant MAX_PROJECT_DURATION = 365 days; // last milestone deadline at most this long after funding closes
 
@@ -183,11 +184,12 @@ contract CharityEscrow {
         emit Donated(id, msg.sender, amount);
     }
 
-    /// If the target is not reached by the deadline, donors take their money back.
+    /// If the target is not reached by the deadline, or the charity does not sign the plan
+    /// within SIGN_WINDOW after it, donors take their money back.
     function refundUnfunded(uint256 id) external {
         Project storage p = projects[id];
         require(p.state == VaultState.Funding && block.timestamp > p.fundingDeadline, "not refundable");
-        require(p.totalFunded < p.target, "fully funded");
+        require(p.totalFunded < p.target || block.timestamp > p.fundingDeadline + SIGN_WINDOW, "fully funded");
         uint256 c = p.contribution[msg.sender];
         require(c > 0 && !p.claimed[msg.sender], "nothing to refund");
         p.claimed[msg.sender] = true;
@@ -199,6 +201,7 @@ contract CharityEscrow {
         Project storage p = projects[id];
         require(msg.sender == p.charity, "only charity");
         require(p.state == VaultState.Funding && p.totalFunded == p.target, "not fully funded");
+        require(block.timestamp <= p.fundingDeadline + SIGN_WINDOW, "sign window closed");
         p.state = VaultState.Active;
         p.milestones[0].state = MState.Released;
         emit PlanSigned(id);

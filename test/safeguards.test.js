@@ -59,6 +59,20 @@ async function submitAndApprove(f, id, mi) {
 const balances = async (f, addrs) => Promise.all(addrs.map((a) => f.token.balanceOf(a)));
 
 describe("Safeguards: money never gets stuck, the bank check means something", () => {
+  it("sign deadline: a charity that never signs cannot lock donations", async () => {
+    const f = await loadFixture(deploy);
+    const id = await newProject(f);
+    await fund(f, id);
+    await expect(f.escrow.connect(f.donor1).refundUnfunded(id)).to.be.revertedWith("not refundable");
+
+    await time.increase(29 * DAY); // 14 days funding + 14 days to sign have passed
+    await expect(f.escrow.connect(f.charity).signPlan(id)).to.be.revertedWith("sign window closed");
+
+    const b = await f.token.balanceOf(f.donor1.address);
+    await f.escrow.connect(f.donor1).refundUnfunded(id);
+    expect(await f.token.balanceOf(f.donor1.address)).to.equal(b + E(6000));
+  });
+
   it("bounded deadlines: a charity cannot postpone fallback forever", async () => {
     const f = await loadFixture(deploy);
     const create = (fundEnd, deadlines) => f.escrow.connect(f.charity).createProject(
