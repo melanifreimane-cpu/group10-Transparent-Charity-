@@ -62,6 +62,8 @@ contract CharityEscrow {
     // -------------------------------------------------------------- storage
     uint256 public constant BPS = 10_000;
     uint64 public constant CHALLENGE_WINDOW = 7 days;
+    uint64 public constant MAX_FUNDING_PERIOD = 180 days;   // funding deadline at most this far ahead
+    uint64 public constant MAX_PROJECT_DURATION = 365 days; // last milestone deadline at most this long after funding closes
 
     IERC20 public immutable token;
     address public owner;
@@ -140,6 +142,7 @@ contract CharityEscrow {
         require(bps.length >= 2 && bps.length == deadlines.length, "bad milestones");
         require(suppliers.length > 0, "no suppliers");
         require(target > 0 && fundingDeadline > block.timestamp, "bad funding");
+        require(fundingDeadline <= block.timestamp + MAX_FUNDING_PERIOD, "funding too long");
 
         uint256 sum;
         id = ++projectCount;
@@ -150,12 +153,17 @@ contract CharityEscrow {
         p.fundingDeadline = fundingDeadline;
 
         for (uint256 i; i < bps.length; i++) {
+            if (i > 0) {
+                uint64 prev = i == 1 ? fundingDeadline : deadlines[i - 1];
+                require(deadlines[i] > prev, "deadlines must increase");
+            }
             sum += bps[i];
             Milestone storage m = p.milestones.push();
             m.bps = bps[i];
             m.deadline = deadlines[i];
         }
         require(sum == BPS, "bps != 100%");
+        require(deadlines[bps.length - 1] <= fundingDeadline + MAX_PROJECT_DURATION, "project too long");
         for (uint256 i; i < suppliers.length; i++) p.supplier[suppliers[i]] = true;
         emit ProjectCreated(id, msg.sender, target);
     }

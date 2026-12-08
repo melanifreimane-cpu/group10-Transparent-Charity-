@@ -36,9 +36,10 @@ const FAKE_SUPPLIER = ethers.id("LV00CHARITY-CONTROLLED");
 
 async function newProject(f, target = E(10000), fundingDays = 14) {
   const now = await time.latest();
-  const deadlines = [0, now + 30 * DAY, now + 60 * DAY, now + 90 * DAY];
+  const fundEnd = now + fundingDays * DAY;
+  const deadlines = [0, fundEnd + 30 * DAY, fundEnd + 60 * DAY, fundEnd + 90 * DAY];
   await f.escrow.connect(f.charity).createProject(
-    target, now + fundingDays * DAY, f.rep.address, [1000, 3000, 3000, 3000], deadlines, [SUPPLIER]
+    target, fundEnd, f.rep.address, [1000, 3000, 3000, 3000], deadlines, [SUPPLIER]
   );
   return Number(await f.escrow.projectCount());
 }
@@ -171,7 +172,7 @@ describe("CharityEscrow", () => {
     const id = await newProject(f);
     await fundAndSign(f, id);
     await expect(f.escrow.triggerFallback(id, 1)).to.be.revertedWith("deadline not passed");
-    await time.increase(31 * DAY);
+    await time.increase(45 * DAY);
     await f.escrow.triggerFallback(id, 1);
     expect((await f.escrow.getProject(id)).state).to.equal(State.Fallback);
 
@@ -187,7 +188,7 @@ describe("CharityEscrow", () => {
     const id = await newProject(f);                 // project 1
     const backup = await newProject(f, E(10000), 60); // project 2, still open for funding later
     await fundAndSign(f, id, backup);
-    await time.increase(31 * DAY);
+    await time.increase(45 * DAY);
     await f.escrow.triggerFallback(id, 1);
     await f.escrow.connect(f.donor1).claimFallback(id);
     expect(await f.escrow.contributionOf(backup, f.donor1.address)).to.equal(E(5400));

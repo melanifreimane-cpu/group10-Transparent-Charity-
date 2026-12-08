@@ -1,0 +1,80 @@
+const { expect } = require("chai");
+const { ethers } = require("hardhat");
+const { time, loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
+
+const E = (n) => BigInt(n) * 10n ** 6n; // 6-decimals euro stablecoin
+const DAY = 24 * 3600;
+const State = { Funding: 0, Active: 1, Completed: 2, Fallback: 3 };
+const M = { Pending: 0, UnderReview: 1, Challenge: 2, Disputed: 3, Released: 4 };
+const SUPPLIER = ethers.id("LV00BANK0000000001");
+
+async function deploy() {
+  const [owner, oracle, charity, rep, donor1, donor2, a1, a2, a3, a4, attacker] =
+    await ethers.getSigners();
+  const token = await (await ethers.getContractFactory("MockEURC")).deploy();
+  const escrow = await (await ethers.getContractFactory("CharityEscrow")).deploy(
+    await token.getAddress(), oracle.address, E(100), 150
+  );
+  const ea = await escrow.getAddress();
+  const auditors = [a1, a2, a3, a4];
+  for (const a of auditors) {
+    await escrow.addAuditor(a.address);
+    await token.mint(a.address, E(1000));
+    await token.connect(a).approve(ea, ethers.MaxUint256);
+  }
+  await escrow.setApprovedRep(rep.address, true);
+  await token.mint(rep.address, E(1000));
+  await token.connect(rep).approve(ea, ethers.MaxUint256);
+  for (const d of [donor1, donor2, attacker]) {
+    await token.mint(d.address, E(100000));
+    await token.connect(d).approve(ea, ethers.MaxUint256);
+  }
+  return { owner, oracle, charity, rep, donor1, donor2, attacker, auditors, token, escrow, ea };
+}
+
+async function newProject(f, fundingDays = 14) {
+  const fundEnd = (await time.latest()) + fundingDays * DAY;
+  const deadlines = [0, fundEnd + 30 * DAY, fundEnd + 60 * DAY, fundEnd + 90 * DAY];
+  await f.escrow.connect(f.charity).createProject(
+    E(10000), fundEnd, f.rep.address, [1000, 3000, 3000, 3000], deadlines, [SUPPLIER]
+  );
+  return Number(await f.escrow.projectCount());
+}
+
+async function fund(f, id) {
+  await f.escrow.connect(f.donor1).donate(id, E(6000), 0);
+  await f.escrow.connect(f.donor2).donate(id, E(4000), 0);
+}
+
+async function submitAndApprove(f, id, mi) {
+  await f.escrow.connect(f.charity).submitEvidence(id, mi, ethers.id("evidence-" + mi));
+  const m = await f.escrow.getMilestone(id, mi);
+  const aud = f.auditors.find((a) => a.address === m.auditor);
+  await f.escrow.connect(f.oracle).attestPayment(id, mi, SUPPLIER, E(2500));
+  await f.escrow.connect(aud).approveAsAuditor(id, mi);
+  await f.escrow.connect(f.rep).approveAsBeneficiaryRep(id, mi);
+  return aud;
+}
+
+const balances = async (f, addrs) => Promise.all(addrs.map((a) => f.token.balanceOf(a)));
+
+describe("Safeguards: money never gets stuck, the bank check means something", () => {
+  it("bounded deadlines: a charity cannot postpone fallback forever", async () => {
+    const f = await loadFixture(deploy);
+    const create = (fundEnd, deadlines) => f.escrow.connect(f.charity).createProject(
+      E(10000), fundEnd, f.rep.address, [1000, 3000, 3000, 3000], deadlines, [SUPPLIER]
+    );
+    const now = await time.latest();
+    const fundEnd = now + 14 * DAY;
+    const far = 2n ** 63n;
+
+    await expect(create(fundEnd, [0, far, far + 1n, far + 2n])).to.be.revertedWith("project too long");
+    await expect(create(fundEnd, [0, fundEnd + 60 * DAY, fundEnd + 30 * DAY, fundEnd + 90 * DAY]))
+      .to.be.revertedWith("deadlines must increase");
+    await expect(create(fundEnd, [0, fundEnd - 1, fundEnd + 30 * DAY, fundEnd + 90 * DAY]))
+      .to.be.revertedWith("deadlines must increase"); // first milestone before funding even closes
+    const lateFund = now + 200 * DAY;
+    await expect(create(lateFund, [0, lateFund + 30 * DAY, lateFund + 60 * DAY, lateFund + 90 * DAY]))
+      .to.be.revertedWith("funding too long");
+  });
+});
