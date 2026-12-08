@@ -299,6 +299,7 @@ contract CharityEscrow {
         Project storage p = projects[id];
         Milestone storage m = p.milestones[mi];
         require(m.state == MState.Disputed && msg.sender == m.arbiter, "not arbiter");
+        require(p.state == VaultState.Active, "not active");  // a dispute is resolved only once
         m.challenged = true;
         emit DisputeResolved(id, mi, fraudConfirmed);
 

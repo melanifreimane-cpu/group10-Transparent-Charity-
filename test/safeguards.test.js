@@ -108,4 +108,21 @@ describe("Safeguards: money never gets stuck, the bank check means something", (
     await f.escrow.connect(f.oracle).attestPayment(id, 1, SUPPLIER, E(1200));
     expect((await f.escrow.getMilestone(id, 1)).autoCheck).to.equal(true);
   });
+
+  it("a dispute is resolved exactly once", async () => {
+    const f = await loadFixture(deploy);
+    const id = await newProject(f);
+    await fund(f, id);
+    await f.escrow.connect(f.charity).signPlan(id);
+    await submitAndApprove(f, id, 1);
+    await f.escrow.connect(f.attacker).challenge(id, 1);
+    const m = await f.escrow.getMilestone(id, 1);
+    const arb = f.auditors.find((a) => a.address === m.arbiter);
+
+    await f.escrow.connect(arb).resolveDispute(id, 1, true);
+    const escrowBal = await f.token.balanceOf(f.ea);
+    await expect(f.escrow.connect(arb).resolveDispute(id, 1, true)).to.be.revertedWith("not active");
+    await expect(f.escrow.connect(arb).resolveDispute(id, 1, false)).to.be.revertedWith("not active");
+    expect(await f.token.balanceOf(f.ea)).to.equal(escrowBal); // no second payout
+  });
 });
