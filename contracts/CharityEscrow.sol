@@ -11,12 +11,16 @@ interface IERC20 {
  * @notice Milestone-based escrow for charity donations (Group 10 prototype).
  *
  * Money is released in stages (default 10/30/30/30). Every verified stage needs
- *   1. an automatic check  - bank-data oracle confirms payment to a supplier
- *                            account that was fixed in the signed plan,
- *   2. an independent auditor - drawn at random from an approved pool,
- *   3. a beneficiary representative - nominated by a municipality/community body,
+ *   1. an automatic check  - bank-data oracle confirms that >= 80% of the milestone
+ *                            was paid to supplier accounts fixed in the signed plan,
+ *   2. an independent auditor - drawn by the contract from an approved pool,
+ *   3. a beneficiary representative - from an owner-approved list,
  * followed by a 7-day public challenge window. The charity never votes.
  * Approvers post a deposit that is slashed if later found to have approved fraud.
+ *
+ * Every path ends with funds released or returned: the charity must sign within
+ * SIGN_WINDOW, deadlines are bounded, and an arbiter who does not decide within
+ * DISPUTE_WINDOW can be timed out.
  *
  * The platform owner can curate pools and the oracle address, but has NO function
  * that moves donor funds. Only the transitions below exist.

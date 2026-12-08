@@ -200,8 +200,13 @@ describe("CharityEscrow", () => {
     const id = await newProject(f);
     await fundAndSign(f, id);
     await f.escrow.connect(f.charity).submitEvidence(id, 1, ethers.id("ev"));
-    await f.escrow.connect(f.rep).reject(id, 1);
+    const repBefore = await f.token.balanceOf(f.rep.address);
+    await f.escrow.connect(f.rep).approveAsBeneficiaryRep(id, 1);
+    const m = await f.escrow.getMilestone(id, 1);
+    const aud = f.auditors.find((a) => a.address === m.auditor);
+    await f.escrow.connect(aud).reject(id, 1);
     expect((await f.escrow.getProject(id)).state).to.equal(State.Fallback);
+    expect(await f.token.balanceOf(f.rep.address)).to.equal(repBefore);
   });
 
   it("underfunded project: donors refund after the funding deadline", async () => {
