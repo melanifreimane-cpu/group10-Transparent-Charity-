@@ -37,20 +37,23 @@ async function main() {
   await escrow.connect(charity).signPlan(1);
   ok("charity now holds " + fmt(await token.balanceOf(charity.address)));
 
-  step("3. Milestone 1 (materials): charity submits evidence hash, auditor is drawn AT RANDOM");
+  step("3. Milestone 1 (materials): charity submits evidence hash, the contract draws the auditor from the pool");
   await escrow.connect(charity).submitEvidence(1, 1, ethers.id("encrypted-invoice+photos"));
   let m = await escrow.getMilestone(1, 1);
   const aud = auditors.find((a) => a.address === m.auditor);
-  ok("auditor drawn: " + aud.address.slice(0, 10) + "…  (charity did not choose)");
+  ok("auditor drawn: " + aud.address.slice(0, 10) + "…  (charity cannot name its own auditor)");
 
   step("4. Attack attempts");
   await expectRevert(escrow.connect(oracle).attestPayment(1, 1, FAKE, E(3000)), "invoice paid to an account NOT in the signed plan");
   await expectRevert(escrow.connect(charity).approveAsAuditor(1, 1), "charity approving its own milestone");
   await expectRevert(escrow.release(1, 1), "releasing money before approvals");
   await expectRevert(escrow.connect(charity).submitEvidence(1, 2, ethers.id("skip")), "skipping ahead to milestone 2");
+  await escrow.connect(oracle).attestPayment(1, 1, SUPPLIER, 10000n); // 0.01 EUR to the right supplier
+  if (!(await escrow.getMilestone(1, 1)).autoCheck) ok("blocked: a token payment does not satisfy the bank check (autoCheck still false)");
+  else bad("UNEXPECTED SUCCESS: token payment passed the bank check");
 
-  step("5. Honest path: bank-data check + auditor + beneficiary rep approve (each posts a deposit)");
-  await escrow.connect(oracle).attestPayment(1, 1, SUPPLIER, E(3000)); ok("automatic check passed (approved supplier)");
+  step("5. Honest path: bank-data check passes; auditor + beneficiary rep approve (each posts a deposit)");
+  await escrow.connect(oracle).attestPayment(1, 1, SUPPLIER, E(3000)); ok("automatic check passed (3,000 EUR paid to the approved supplier)");
   await escrow.connect(aud).approveAsAuditor(1, 1); ok("auditor approved, deposit locked");
   await escrow.connect(rep).approveAsBeneficiaryRep(1, 1); ok("beneficiary representative approved, deposit locked");
   m = await escrow.getMilestone(1, 1);
@@ -71,7 +74,7 @@ async function main() {
   ok("colluding approvers signed off; challenge window open");
   const whistleBal = await token.balanceOf(whistle.address);
 
-  step("8. A whistleblower challenges, a fresh random reviewer finds fraud");
+  step("8. A whistleblower challenges, a different reviewer is drawn and finds fraud");
   await escrow.connect(whistle).challenge(1, 2);
   m = await escrow.getMilestone(1, 2);
   const arb = auditors.find((a) => a.address === m.arbiter);
