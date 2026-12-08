@@ -34,7 +34,8 @@ contract CharityEscrow {
         uint64 deadline;       // submit/approve by this time or fallback is possible
         MState state;
         bytes32 evidenceHash;  // hash of encrypted off-chain invoices/photos
-        bool autoCheck;        // bank oracle attested payment to approved supplier
+        bool autoCheck;        // bank oracle attested enough payment to approved suppliers
+        uint256 attested;      // total supplier payments attested by the bank oracle
         bool auditorOk;        // auditor approved (and posted deposit)
         bool repOk;            // beneficiary rep approved (and posted deposit)
         bool challenged;       // a challenge was already resolved for this milestone
@@ -65,6 +66,7 @@ contract CharityEscrow {
     uint64 public constant SIGN_WINDOW = 14 days;           // charity must sign within this time after funding closes
     uint64 public constant MAX_FUNDING_PERIOD = 180 days;   // funding deadline at most this far ahead
     uint64 public constant MAX_PROJECT_DURATION = 365 days; // last milestone deadline at most this long after funding closes
+    uint16 public constant MIN_ATTESTED_BPS = 8_000;        // >= 80% of a milestone must be paid to suppliers
 
     IERC20 public immutable token;
     address public owner;
@@ -233,7 +235,8 @@ contract CharityEscrow {
         require(m.state == MState.UnderReview, "not under review");
         require(p.supplier[supplierId], "supplier not in signed plan");
         require(amount > 0, "zero amount");
-        m.autoCheck = true;
+        m.attested += amount;
+        if (m.attested * BPS >= _milestoneAmount(p, mi) * MIN_ATTESTED_BPS) m.autoCheck = true;
         emit PaymentAttested(id, mi, supplierId, amount);
         _maybeOpenWindow(id, mi);
     }
@@ -334,10 +337,14 @@ contract CharityEscrow {
         }
     }
 
-    function _pay(Project storage p, uint256 id, uint256 mi, uint16 fee) internal {
-        uint256 amount = (mi == p.milestones.length - 1)
+    function _milestoneAmount(Project storage p, uint256 mi) internal view returns (uint256) {
+        return (mi == p.milestones.length - 1)
             ? p.totalFunded - p.released                      // last milestone sweeps rounding dust
             : (p.totalFunded * p.milestones[mi].bps) / BPS;
+    }
+
+    function _pay(Project storage p, uint256 id, uint256 mi, uint16 fee) internal {
+        uint256 amount = _milestoneAmount(p, mi);
         uint256 f = (amount * fee) / BPS;
         p.released += amount;
         if (f > 0) {

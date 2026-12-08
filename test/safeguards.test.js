@@ -91,4 +91,21 @@ describe("Safeguards: money never gets stuck, the bank check means something", (
     await expect(create(lateFund, [0, lateFund + 30 * DAY, lateFund + 60 * DAY, lateFund + 90 * DAY]))
       .to.be.revertedWith("funding too long");
   });
+
+  it("bank check: a token payment does not count, real supplier payments add up", async () => {
+    const f = await loadFixture(deploy);
+    const id = await newProject(f);
+    await fund(f, id);
+    await f.escrow.connect(f.charity).signPlan(id);
+    await f.escrow.connect(f.charity).submitEvidence(id, 1, ethers.id("ev"));
+
+    await f.escrow.connect(f.oracle).attestPayment(id, 1, SUPPLIER, 1n); // 0.000001 EUR
+    expect((await f.escrow.getMilestone(id, 1)).autoCheck).to.equal(false);
+
+    // two invoices on a 3,000 EUR milestone: 1,200 + 1,200 = 80%
+    await f.escrow.connect(f.oracle).attestPayment(id, 1, SUPPLIER, E(1200));
+    expect((await f.escrow.getMilestone(id, 1)).autoCheck).to.equal(false);
+    await f.escrow.connect(f.oracle).attestPayment(id, 1, SUPPLIER, E(1200));
+    expect((await f.escrow.getMilestone(id, 1)).autoCheck).to.equal(true);
+  });
 });
