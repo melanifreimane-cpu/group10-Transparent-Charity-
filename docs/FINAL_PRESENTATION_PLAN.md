@@ -10,40 +10,40 @@
 | Thu 10 Dec | Rehearse the talk with a timer, twice. Cut anything that runs over 7:00. | all |
 | **Fri 11 Dec** | **Paste the GitHub link into the course Google Sheet.** | Milana |
 | Fri 11 Dec | Read the code of your two assigned groups and prepare 1 specific question each. | Melani, Raimonds |
-| Mon 14 Dec | Arrive early, laptop open, terminal pre-opened in repo, `npm run demo` tested once, backup recording or screenshots in the slides. | all |
+| Mon 14 Dec | Arrive early. Slide 4 shows the demo output, so no live run is needed; still keep a terminal open in the repo with `npm run demo` run once, in case an expert asks to see it run. | all |
 
 Experts will read the code beforehand, so the README and tests are part of the presentation.
 
 ## 7-minute structure (follows the lecturer's five suggested elements)
 
-Reuse your 20-slide theory deck as the source, but show only **8 slides**. Keep the rest as backup for questions.
+**7 slides, three speakers, ~2:20 each.** Each speaker presents one continuous block of slides, hands over by naming the next speaker, and does not speak again. Only two handovers, so the start and the swaps stay quick. The full text is in the speech script (about 6:50 at 130 words per minute).
 
-| # | Time | Slide | Speaker | Content (what to say) | Reuse from old deck |
-|---|---|---|---|---|---|
-| 1 | 0:00-0:20 | Title | Milana | Team, one-line pitch: "Follow a donation to where it is spent, and release money only when independent people confirm the work." | 1 |
-| 2 | 0:20-1:00 | **Rationale** | Milana | Principal-agent gap. Only ~20% of first-time donors give again. Earlier projects (Giveth, Alice) locked donations until milestones were met, but one named reviewer approved with nothing to lose. | 3, 4, 6 (merge into one) |
-| 3 | 1:00-2:00 | **The design** | Aigars | Staged 10/30/30/30 escrow + three-part approval + 7-day challenge. Charity never votes. | 10, 11 |
-| 4 | 2:00-2:30 | **Architecture** | Aigars | One diagram: donor → escrow contract → charity; oracle, auditor pool, rep, challenger around it. Solidity + Hardhat + mock EURC; L2 target. | new (state machine from 13) |
-| 5 | 2:30-4:00 | **Live demo** (60-90 s) | Aigars | `npm run demo`: attacks blocked → honest release → collusion caught → donor claims fallback. Narrate the green ticks. | new |
-| 6 | 4:00-5:15 | **Obstacles & what we're proud of** | Raimonds | See below. | 12, 14 |
-| 7 | 5:15-6:15 | **Future & commercialisation** | Raimonds | Chainlink VRF, multi-source bank oracle, L2 testnet, Latvian pilot with a PBO charity. Revenue idea: the contract already pays checkers a 1.5% fee; a platform fee on top is our business hypothesis, not yet in the code; SaaS for NGOs/grants/procurement. | 16, 17, 18 |
-| 8 | 6:15-7:00 | **Takeaways** | Milana | Three lessons (below). "Thank you, questions?" | 19, 20 |
+| # | Time | Slide | Speaker | Content (what to say) |
+|---|---|---|---|---|
+| 1 | 0:00-0:20 | Title | Milana | Team, one-line pitch: "Follow a donation to where it is spent, and release money only when independent people confirm the work." |
+| 2 | 0:20-1:05 | **Rationale** | Milana | Principal-agent gap. Only ~20% of first-time donors give again. Earlier projects (Giveth, Alice) locked donations until milestones were met, but one named reviewer approved with nothing to lose. |
+| 3 | 1:05-2:20 | **The design** | Milana | Staged 10/30/30/30 escrow; three checks (bank data ≥ 80% paid to plan suppliers, drawn auditor, beneficiary rep); 7-day challenge; deposits slashed on fraud. Charity never votes. → "Aigars will show you that it works." |
+| 4 | 2:20-3:10 | **Proof it works** | Aigars | Static slide with an excerpt of the `npm run demo` output (no live run): attacks blocked incl. the 1-cent payment, collusion caught, donor gets 6,000 EUR back. 18 automated tests, reproducible from GitHub. |
+| 5 | 3:10-4:40 | **Obstacles & what we're proud of** | Aigars | See below. → "Raimonds will tell you where we go next." |
+| 6 | 4:40-6:05 | **Future & commercialisation** | Raimonds | Chainlink VRF, paying suppliers directly from escrow, multi-source bank oracle, L2 testnet + audit. Latvian pilot with a PBO charity. The contract already pays checkers a 1.5% fee; a platform fee on top is our business hypothesis, not yet in the code. Privacy: only hashes on-chain; MiCA/AML/GDPR need legal review. |
+| 7 | 6:05-6:50 | **Takeaways** | Raimonds | Three lessons (below). "Thank you, questions?" |
 
-### Slide 6: obstacles and pride (adapt to what really happened to you)
+### Slide 5: obstacles and pride
 
 **Key obstacles**
 - **The oracle problem.** A hash proves a file did not change, not that it is true. Code cannot see a shelter.
 - **Collusion between checkers and the charity**, the hardest threat in our model.
-- **Privacy vs compliance** (public chain vs AML/GDPR).
-- *Engineering:* making sure money can never get stuck. Every path ends with funds released or returned: if the charity never signs, if a deadline is missed, or if a reviewer stops answering. And making the bank check meaningful: at least 80% of each milestone must be paid to the approved suppliers.
+- *Engineering:* making sure money can never get stuck. Every path ends with funds released or returned: if the charity never signs, if a deadline is missed, or if a reviewer stops answering.
 
 **Proud of**
 - We did not pretend to solve the oracle problem. We made cheating costly: checkers drawn by the contract, deposits, public challenge, bank-verified supplier accounts.
 - Every attack we defend against has an automated test (18 tests).
 - The operator has no function that can move donor funds, though it does decide who is in the checker pool.
-- A narrated 60-second demo anyone can reproduce with one command.
+- The whole story is reproducible by anyone with one command.
 
-### Slide 8: takeaways
+Privacy versus AML/GDPR is covered on slide 6 (Raimonds), not here.
+
+### Slide 7: takeaways
 
 1. Verifying **off-chain reality** is the hard part of blockchain business cases, not writing the transfer.
 2. Design incentives, not just code: deposits + drawn checkers + challenge beat "trust the checker".
